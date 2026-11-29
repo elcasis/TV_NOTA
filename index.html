@@ -1,0 +1,3144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Melodía TV — ¡Aprende y Adivina las Notas Musicales!</title>
+  <style>
+    /* =========================================================================
+       1. VARIABLES GLOBALES Y TEMA VISUAL (DISEÑADO PARA TELEVISORES LG 16:9)
+       Paleta nocturna cómoda para ver desde el sofá + colores vibrantes por nota
+       ========================================================================= */
+    :root {
+      --bg-deep: #0f1029;
+      --bg-mid: #1a1d4a;
+      --bg-card: rgba(31, 35, 84, 0.88);
+      --bg-card-solid: #1f2354;
+      --border-soft: rgba(255, 255, 255, 0.14);
+      --text-main: #ffffff;
+      --text-muted: #c7ceff;
+      --accent-gold: #ffd166;
+      --accent-cyan: #00e5ff;
+      --accent-pink: #ff5ca8;
+      --accent-green: #2ee59d;
+      --accent-red: #ff5964;
+      --focus-ring: #ffe66d;
+
+      /* Colores tipo Boomwhacker / arcoíris para asociar cada nota musical */
+      --note-do: #ff4d6d;
+      --note-re: #ff8c42;
+      --note-mi: #ffd166;
+      --note-fa: #2ec4b6;
+      --note-sol: #3a86ff;
+      --note-la: #8338ec;
+      --note-si: #ff5ca8;
+
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --shadow-lg: 0 18px 45px rgba(0, 0, 0, 0.45);
+      --font-main: "Segoe UI", "Trebuchet MS", "Nunito", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-main);
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 15% 15%, rgba(131, 56, 236, 0.35) 0%, transparent 45%),
+        radial-gradient(circle at 85% 20%, rgba(0, 229, 255, 0.22) 0%, transparent 40%),
+        radial-gradient(circle at 50% 90%, rgba(255, 92, 168, 0.2) 0%, transparent 45%),
+        linear-gradient(160deg, var(--bg-deep) 0%, var(--bg-mid) 100%);
+    }
+
+    /* =========================================================================
+       2. FONDO ANIMADO CON NOTAS FLOTANTES Y LIENZO DE CONFETI
+       ========================================================================= */
+    .bg-decor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .floating-symbol {
+      position: absolute;
+      font-size: 3rem;
+      opacity: 0.08;
+      animation: floatUp 16s linear infinite;
+    }
+
+    @keyframes floatUp {
+      0%   { transform: translateY(110vh) rotate(0deg); opacity: 0; }
+      15%  { opacity: 0.1; }
+      85%  { opacity: 0.1; }
+      100% { transform: translateY(-15vh) rotate(360deg); opacity: 0; }
+    }
+
+    /* Canvas donde dibujamos confeti al acertar rachas o ganar */
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* =========================================================================
+       3. CONTENEDOR PRINCIPAL Y ESTRUCTURA DE PANTALLAS (SPA SIN SCROLL EN TV)
+       ========================================================================= */
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 28px 12px 28px;
+      max-width: 1920px;
+      margin: 0 auto;
+    }
+
+    /* Barra superior global: logo, botón sonido y menú */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 12px;
+      min-height: 58px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #ff5ca8, #ffd166);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.7rem;
+      box-shadow: 0 6px 18px rgba(255, 92, 168, 0.4);
+    }
+
+    .brand-title {
+      font-size: 1.65rem;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, #ffffff, #ffd166, #00e5ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Pantallas: solo la que tenga .active es visible */
+    .screen {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      animation: screenFade 0.25s ease-out;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    @keyframes screenFade {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       4. BOTONES Y FOCO PARA MANDO DE TV LG (FLECHAS + OK + MAGIC REMOTE)
+       ========================================================================= */
+    button {
+      font-family: var(--font-main);
+      border: none;
+      cursor: pointer;
+      color: var(--text-main);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    /* Resaltado MUY visible para saber qué botón está seleccionado con el mando */
+    button:focus,
+    .focusable:focus {
+      outline: none;
+      box-shadow: 0 0 0 5px var(--focus-ring), 0 12px 30px rgba(0, 0, 0, 0.5) !important;
+      transform: scale(1.05);
+      z-index: 5;
+    }
+
+    button:hover {
+      transform: scale(1.03);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-pill {
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-pill:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-primary {
+      padding: 18px 34px;
+      border-radius: 20px;
+      font-size: 1.4rem;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      background: linear-gradient(135deg, #2ee59d, #00b4d8);
+      color: #0b132b;
+      box-shadow: 0 10px 28px rgba(0, 180, 216, 0.38);
+    }
+
+    .btn-secondary {
+      padding: 16px 28px;
+      border-radius: 18px;
+      font-size: 1.25rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #8338ec, #ff5ca8);
+      color: #ffffff;
+      box-shadow: 0 10px 25px rgba(131, 56, 236, 0.35);
+    }
+
+    .btn-gold {
+      padding: 16px 28px;
+      border-radius: 18px;
+      font-size: 1.25rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, #ffd166, #ff8c42);
+      color: #1f1400;
+      box-shadow: 0 10px 25px rgba(255, 140, 66, 0.35);
+    }
+
+    /* =========================================================================
+       5. PANTALLA DE INICIO (MENÚ PRINCIPAL)
+       ========================================================================= */
+    .home-layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 28px;
+      align-items: center;
+      min-height: 0;
+    }
+
+    .hero-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      align-self: flex-start;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 209, 102, 0.18);
+      border: 1px solid rgba(255, 209, 102, 0.5);
+      color: var(--accent-gold);
+      font-weight: 800;
+      font-size: 1rem;
+    }
+
+    .hero-title {
+      font-size: clamp(2rem, 3.6vw, 3.2rem);
+      line-height: 1.1;
+      font-weight: 900;
+    }
+
+    .hero-title span {
+      color: var(--accent-gold);
+    }
+
+    .hero-desc {
+      font-size: clamp(1.05rem, 1.4vw, 1.3rem);
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .hero-record {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .menu-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .menu-card-btn {
+      width: 100%;
+      text-align: left;
+      padding: 22px 26px;
+      border-radius: var(--radius-lg);
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      border: 3px solid rgba(255, 255, 255, 0.18);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .menu-card-btn.mode-1p {
+      background: linear-gradient(135deg, #2563eb 0%, #00b4d8 100%);
+    }
+
+    .menu-card-btn.mode-2p {
+      background: linear-gradient(135deg, #d946ef 0%, #ff6b6b 100%);
+    }
+
+    .menu-card-btn.mode-guide {
+      background: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+      color: #1c1000;
+    }
+
+    .menu-card-icon {
+      font-size: 3.1rem;
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .menu-card-text h2 {
+      font-size: clamp(1.35rem, 2vw, 1.85rem);
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .menu-card-text p {
+      font-size: clamp(0.98rem, 1.25vw, 1.15rem);
+      opacity: 0.92;
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       6. PANTALLA DE CONFIGURACIÓN DE PARTIDA (1P / 2P, DIFICULTAD, CLAVE, AVATARES)
+       ========================================================================= */
+    .setup-panel {
+      flex: 1;
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 22px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: var(--shadow-lg);
+      min-height: 0;
+    }
+
+    .setup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .setup-header h2 {
+      font-size: clamp(1.5rem, 2.4vw, 2.2rem);
+      font-weight: 900;
+    }
+
+    .setup-sections {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      flex: 1;
+      min-height: 0;
+      align-content: center;
+    }
+
+    .setup-box {
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .setup-box h3 {
+      font-size: 1.2rem;
+      color: var(--accent-gold);
+      font-weight: 800;
+    }
+
+    .option-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .choice-btn {
+      padding: 14px 10px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 3px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+
+    .choice-btn small {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .choice-btn.selected {
+      background: rgba(0, 229, 255, 0.22);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.3);
+    }
+
+    /* Selector de avatares para 1 o 2 jugadores */
+    .players-setup {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .players-setup.single-player {
+      grid-template-columns: 1fr;
+    }
+
+    .player-picker {
+      background: rgba(0, 0, 0, 0.26);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .player-picker.p1 { border-color: rgba(0, 229, 255, 0.5); }
+    .player-picker.p2 { border-color: rgba(255, 92, 168, 0.5); }
+
+    .player-picker-title {
+      font-size: 1.15rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .avatar-row {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+
+    .avatar-btn {
+      padding: 10px 6px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 3px solid transparent;
+      font-size: 1.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .avatar-btn.selected {
+      background: rgba(255, 209, 102, 0.28);
+      border-color: var(--accent-gold);
+    }
+
+    .setup-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* =========================================================================
+       7. PANTALLA DE JUEGO (HUD + PENTAGRAMA + MASCOTA + BOTONES DE NOTAS)
+       ========================================================================= */
+    .game-layout {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    /* Marcador superior (1 o 2 jugadores) */
+    .hud-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .player-hud {
+      background: var(--bg-card);
+      border: 3px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: all 0.25s ease;
+    }
+
+    .player-hud.active-turn {
+      border-color: var(--accent-gold);
+      background: rgba(45, 52, 120, 0.95);
+      box-shadow: 0 0 24px rgba(255, 209, 102, 0.35);
+      transform: scale(1.02);
+    }
+
+    .player-hud.inactive-turn {
+      opacity: 0.62;
+    }
+
+    .player-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .player-avatar {
+      font-size: 2.2rem;
+      width: 50px;
+      height: 50px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .player-name {
+      font-size: 1.1rem;
+      font-weight: 900;
+    }
+
+    .player-score {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: var(--accent-gold);
+    }
+
+    .hearts-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 1.6rem;
+    }
+
+    .heart {
+      display: inline-block;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .heart.lost {
+      opacity: 0.22;
+      filter: grayscale(1);
+      transform: scale(0.85);
+    }
+
+    .heart.shake {
+      animation: heartShake 0.45s ease;
+    }
+
+    @keyframes heartShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px) rotate(-12deg); }
+      75% { transform: translateX(6px) rotate(12deg); }
+    }
+
+    /* Centro del HUD: Nivel, Racha y Botón de Escuchar */
+    .hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 220px;
+    }
+
+    .turn-banner {
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-size: 1.15rem;
+      font-weight: 900;
+      background: linear-gradient(90deg, #ffd166, #ff8c42);
+      color: #1c1000;
+      box-shadow: 0 6px 18px rgba(255, 140, 66, 0.35);
+      white-space: nowrap;
+    }
+
+    .streak-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--accent-cyan);
+    }
+
+    /* Barra de tiempo (solo visible en modos Normal / Experto) */
+    .timer-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .timer-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2ee59d, #ffd166, #ff5964);
+      transition: width 0.1s linear;
+    }
+
+    /* Escenario central: Tarjeta blanca del Pentagrama + Mascota animada */
+    .stage-area {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .staff-card {
+      position: relative;
+      background: #fdfcff;
+      border-radius: var(--radius-lg);
+      border: 4px solid rgba(255, 255, 255, 0.9);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 20px;
+      overflow: hidden;
+    }
+
+    .staff-top-info {
+      position: absolute;
+      top: 12px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .clef-tag {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #eef1ff;
+      color: #252b6b;
+      font-weight: 900;
+      font-size: 1rem;
+      border: 2px solid #d5dcff;
+    }
+
+    .hint-tag {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #fff4d6;
+      color: #7c4a00;
+      font-weight: 800;
+      font-size: 0.98rem;
+      border: 2px solid #ffd166;
+    }
+
+    #game-staff-svg {
+      width: 100%;
+      max-width: 720px;
+      height: 100%;
+      max-height: 280px;
+    }
+
+    /* Mensaje flotante de acierto / error sobre el pentagrama */
+    .feedback-toast {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      padding: 10px 26px;
+      border-radius: 999px;
+      font-size: 1.35rem;
+      font-weight: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .feedback-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .feedback-toast.correct {
+      background: #2ee59d;
+      color: #062b1c;
+    }
+
+    .feedback-toast.wrong {
+      background: #ff5964;
+      color: #ffffff;
+    }
+
+    /* Panel lateral derecho de la Mascota "Solcito" y botón de audio */
+    .mascot-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .mascot-bubble {
+      background: rgba(255, 255, 255, 0.12);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-radius: 16px;
+      padding: 10px 14px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #ffffff;
+      width: 100%;
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mascot-svg-wrap {
+      width: 140px;
+      height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: mascotBounce 2.2s ease-in-out infinite;
+    }
+
+    .mascot-svg-wrap.celebrate {
+      animation: mascotJump 0.5s ease-in-out 2;
+    }
+
+    .mascot-svg-wrap.oops {
+      animation: heartShake 0.45s ease;
+    }
+
+    @keyframes mascotBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+
+    @keyframes mascotJump {
+      0%, 100% { transform: translateY(0) scale(1); }
+      45% { transform: translateY(-18px) scale(1.08); }
+    }
+
+    .btn-listen {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(0, 229, 255, 0.2);
+      border: 2px solid var(--accent-cyan);
+      color: #ffffff;
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* Botonera inferior de las 7 notas musicales (DO RE MI FA SOL LA SI) */
+    .note-buttons-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 12px;
+      padding-top: 2px;
+    }
+
+    .note-btn {
+      position: relative;
+      height: clamp(78px, 11vh, 108px);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      border: 3px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+    }
+
+    .note-btn .note-label {
+      font-size: clamp(1.5rem, 2.3vw, 2.2rem);
+      font-weight: 900;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .note-btn .note-cipher {
+      font-size: 0.9rem;
+      font-weight: 800;
+      opacity: 0.85;
+    }
+
+    /* Insignia numérica 1-7 para jugar rapidísimo con el mando de la TV */
+    .key-badge {
+      position: absolute;
+      top: 7px;
+      left: 9px;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.32);
+      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .note-btn[data-note="DO"]  { background: linear-gradient(160deg, #ff4d6d, #d90429); }
+    .note-btn[data-note="RE"]  { background: linear-gradient(160deg, #ff9f1c, #e85d04); }
+    .note-btn[data-note="MI"]  { background: linear-gradient(160deg, #ffd166, #e9a800); color: #241800; }
+    .note-btn[data-note="FA"]  { background: linear-gradient(160deg, #2ee59d, #0ca678); color: #05261a; }
+    .note-btn[data-note="SOL"] { background: linear-gradient(160deg, #38bdf8, #2563eb); }
+    .note-btn[data-note="LA"]  { background: linear-gradient(160deg, #a855f7, #6d28d9); }
+    .note-btn[data-note="SI"]  { background: linear-gradient(160deg, #ff5ca8, #db2777); }
+
+    .note-btn.flash-correct {
+      box-shadow: 0 0 0 6px #2ee59d, 0 0 30px #2ee59d !important;
+      transform: scale(1.08);
+    }
+
+    .note-btn.flash-wrong {
+      animation: heartShake 0.4s ease;
+      filter: brightness(0.65);
+    }
+
+    /* =========================================================================
+       8. PANTALLA DE GUÍA INTERACTIVA ("CORRESPONDENCIA DE NOTAS Y CLAVES")
+       ========================================================================= */
+    .guide-layout {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .guide-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 10px 18px;
+    }
+
+    .guide-tabs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 11px 20px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid transparent;
+      font-size: 1.08rem;
+      font-weight: 800;
+    }
+
+    .tab-btn.active {
+      background: var(--accent-gold);
+      color: #1c1000;
+    }
+
+    .guide-main {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 16px;
+    }
+
+    .guide-staff-panel {
+      background: #fdfcff;
+      border-radius: var(--radius-lg);
+      border: 4px solid #ffffff;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-lg);
+      min-height: 0;
+    }
+
+    .guide-staff-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #1c2254;
+      font-weight: 900;
+      font-size: 1.15rem;
+    }
+
+    #guide-staff-svg {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Botones de las notas de la escala dentro de la guía */
+    .guide-scale-buttons {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 8px;
+    }
+
+    .scale-key-btn {
+      padding: 10px 4px;
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 1.15rem;
+      border: 3px solid transparent;
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.18);
+    }
+
+    .scale-key-btn small {
+      font-size: 0.78rem;
+      opacity: 0.9;
+    }
+
+    .scale-key-btn.active-note {
+      border-color: #111827;
+      transform: translateY(-4px) scale(1.06);
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Panel derecho de explicación visual: Correspondencia + Truco + Clave */
+    .guide-detail-panel {
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-lg);
+      min-height: 0;
+    }
+
+    .detail-note-hero {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .detail-color-circle {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.85rem;
+      font-weight: 900;
+      flex-shrink: 0;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .detail-note-meta h3 {
+      font-size: 1.7rem;
+      font-weight: 900;
+    }
+
+    .detail-note-meta p {
+      color: var(--accent-gold);
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+
+    .trick-card {
+      background: rgba(255, 209, 102, 0.14);
+      border: 2px solid rgba(255, 209, 102, 0.4);
+      border-radius: 16px;
+      padding: 12px 15px;
+      font-size: 1.02rem;
+      line-height: 1.4;
+    }
+
+    .trick-card strong {
+      color: var(--accent-gold);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .clef-explain-card {
+      background: rgba(0, 229, 255, 0.12);
+      border: 2px solid rgba(0, 229, 255, 0.35);
+      border-radius: 16px;
+      padding: 12px 15px;
+      font-size: 0.98rem;
+      line-height: 1.4;
+    }
+
+    .clef-explain-card strong {
+      color: var(--accent-cyan);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    /* Mini tabla de correspondencia rápida (Líneas vs Espacios) */
+    .correspondence-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .corr-box {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 0.94rem;
+    }
+
+    .corr-box span {
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .corr-box b {
+      font-size: 1.05rem;
+      letter-spacing: 0.4px;
+    }
+
+    /* =========================================================================
+       9. PANTALLA FINAL DE RESULTADOS / VICTORIA
+       ========================================================================= */
+    .gameover-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gameover-card {
+      width: 100%;
+      max-width: 780px;
+      background: var(--bg-card);
+      border: 3px solid var(--accent-gold);
+      border-radius: 28px;
+      padding: 30px 36px;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .trophy-icon {
+      font-size: 4.5rem;
+      animation: mascotBounce 1.8s ease-in-out infinite;
+    }
+
+    .gameover-title {
+      font-size: clamp(1.9rem, 3vw, 2.8rem);
+      font-weight: 900;
+      color: var(--accent-gold);
+    }
+
+    .gameover-subtitle {
+      font-size: 1.25rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .results-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .results-grid.one-col {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .stat-box {
+      background: rgba(0, 0, 0, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 16px;
+    }
+
+    .stat-box.winner-box {
+      border-color: var(--accent-gold);
+      background: rgba(255, 209, 102, 0.16);
+    }
+
+    .stat-label {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 900;
+      margin-top: 4px;
+    }
+
+    .gameover-actions {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 6px;
+    }
+
+    /* =========================================================================
+       10. BARRA INFERIOR DE AYUDA DEL MANDO LG TV
+       ========================================================================= */
+    .remote-bar {
+      margin-top: 10px;
+      padding: 8px 18px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .remote-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .kbd {
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 900;
+    }
+
+    /* =========================================================================
+       11. AJUSTES RESPONSIVOS (PANTALLAS MÁS PEQUEÑAS / TABLETS / 720p)
+       ========================================================================= */
+    @media (max-width: 1050px) {
+      .home-layout,
+      .guide-main,
+      .setup-sections {
+        grid-template-columns: 1fr;
+      }
+      .stage-area {
+        grid-template-columns: 1fr 220px;
+      }
+      .mascot-svg-wrap {
+        width: 105px;
+        height: 105px;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .app-shell {
+        padding: 10px 14px;
+      }
+      .stage-area {
+        grid-template-columns: 1fr;
+      }
+      .mascot-card {
+        flex-direction: row;
+        padding: 10px 14px;
+        gap: 10px;
+      }
+      .mascot-svg-wrap {
+        width: 68px;
+        height: 68px;
+      }
+      .btn-listen {
+        width: auto;
+        white-space: nowrap;
+      }
+      .hud-bar {
+        grid-template-columns: 1fr 1fr;
+      }
+      .hud-center {
+        grid-column: 1 / -1;
+        order: -1;
+      }
+      .remote-bar {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- =========================================================================
+       CAPA DECORATIVA DE NOTAS FLOTANTES Y CONFETI
+       ========================================================================= -->
+  <div class="bg-decor" id="bg-decor" aria-hidden="true"></div>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- =========================================================================
+       CONTENEDOR PRINCIPAL DE LA APLICACIÓN
+       ========================================================================= -->
+  <div class="app-shell">
+    <!-- BARRA SUPERIOR GLOBAL -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🎵</div>
+        <div class="brand-title">Melodía TV</div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-home-top" class="btn-pill" style="display:none;" aria-label="Volver al menú principal">
+          🏠 Menú
+        </button>
+        <button id="btn-guide-top" class="btn-pill" aria-label="Abrir guía de notas y claves">
+          📖 Guía de Notas
+        </button>
+        <button id="btn-sound-toggle" class="btn-pill" aria-label="Activar o silenciar sonido">
+          🔊 Sonido: SÍ
+        </button>
+      </div>
+    </header>
+
+    <!-- =======================================================================
+         PANTALLA 1: MENÚ PRINCIPAL
+         ======================================================================= -->
+    <section id="screen-home" class="screen active" aria-label="Menú principal">
+      <div class="home-layout">
+        <div class="hero-card">
+          <div class="hero-badge">📺 Listo para Smart TV LG y Mando</div>
+          <h1 class="hero-title">¡Adivina la <span>Nota Musical</span> y conviértete en Estrella!</h1>
+          <p class="hero-desc">
+            Aprende a leer música en el pentagrama jugando solo o retando a un amigo en la tele.
+            ¡Gana combos, escucha cada nota real y explora la guía de claves!
+          </p>
+          <div class="hero-record">
+            <span style="font-size: 2rem;">🏆</span>
+            <div>
+              <div style="font-size: 0.9rem; color: var(--text-muted);">RÉCORD EN ESTA TELE</div>
+              <div id="home-best-score" style="font-size: 1.45rem; color: var(--accent-gold);">0 puntos</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-grid">
+          <button id="btn-mode-1p" class="menu-card-btn mode-1p">
+            <div class="menu-card-icon">🎮</div>
+            <div class="menu-card-text">
+              <h2>1 Jugador — Aventura</h2>
+              <p>Cuida tus corazones, sube de nivel y bate el récord musical.</p>
+            </div>
+          </button>
+
+          <button id="btn-mode-2p" class="menu-card-btn mode-2p">
+            <div class="menu-card-icon">⚔️</div>
+            <div class="menu-card-text">
+              <h2>2 Jugadores — ¡Duelo TV!</h2>
+              <p>Jugad por turnos con vidas. ¿Quién tiene mejor oído y vista?</p>
+            </div>
+          </button>
+
+          <button id="btn-mode-guide" class="menu-card-btn mode-guide">
+            <div class="menu-card-icon">🎼</div>
+            <div class="menu-card-text">
+              <h2>Guía de Notas y Claves</h2>
+              <p>Mira cómo se dibuja cada nota (Do, Re, Mi...) y escúchala sonar.</p>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         PANTALLA 2: CONFIGURACIÓN DE LA PARTIDA
+         ======================================================================= -->
+    <section id="screen-setup" class="screen" aria-label="Configurar partida">
+      <div class="setup-panel">
+        <div class="setup-header">
+          <h2 id="setup-title">🎮 Configurar Aventura (1 Jugador)</h2>
+          <button id="btn-setup-back" class="btn-pill">⬅️ Volver</button>
+        </div>
+
+        <div class="setup-sections">
+          <!-- Selector de Dificultad -->
+          <div class="setup-box">
+            <h3>1. Elige la Dificultad</h3>
+            <div class="option-row" id="difficulty-options">
+              <button class="choice-btn selected" data-difficulty="easy">
+                <span>🌟 Fácil</span>
+                <small>Colores + 4 vidas</small>
+              </button>
+              <button class="choice-btn" data-difficulty="normal">
+                <span>🔥 Normal</span>
+                <small>Notas negras + 3 vidas</small>
+              </button>
+              <button class="choice-btn" data-difficulty="hard">
+                <span>🚀 Experto</span>
+                <small>Reloj rápido + x2 pts</small>
+              </button>
+            </div>
+          </div>
+
+          <!-- Selector de Clave Musical -->
+          <div class="setup-box">
+            <h3>2. Elige la Clave Musical</h3>
+            <div class="option-row" id="clef-options">
+              <button class="choice-btn selected" data-clef="sol">
+                <span>Clave de Sol</span>
+                <small>La más usada</small>
+              </button>
+              <button class="choice-btn" data-clef="fa">
+                <span>Clave de Fa</span>
+                <small>Notas graves</small>
+              </button>
+              <button class="choice-btn" data-clef="both">
+                <span>¡Ambas!</span>
+                <small>Reto maestro</small>
+              </button>
+            </div>
+          </div>
+
+          <!-- Selector de Avatares para Jugador 1 (y Jugador 2 si es modo 2P) -->
+          <div id="players-setup-wrap" class="players-setup single-player">
+            <div class="player-picker p1">
+              <div class="player-picker-title">
+                <span>🔵 Jugador 1 — Elige tu personaje</span>
+                <span id="p1-chosen-label" style="color: var(--accent-cyan);">🦊 Zorro Rock</span>
+              </div>
+              <div class="avatar-row" id="p1-avatars"></div>
+            </div>
+
+            <div class="player-picker p2" id="p2-picker-box" style="display:none;">
+              <div class="player-picker-title">
+                <span>🟣 Jugador 2 — Elige tu personaje</span>
+                <span id="p2-chosen-label" style="color: var(--accent-pink);">🐼 Panda Pop</span>
+              </div>
+              <div class="avatar-row" id="p2-avatars"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setup-footer">
+          <div style="color: var(--text-muted); font-weight: 700; font-size: 1.05rem;">
+            💡 Consejo: En el mando de tu TV LG puedes pulsar los números <strong>1 al 7</strong> para elegir DO a SI al instante.
+          </div>
+          <button id="btn-start-game" class="btn-primary">▶ ¡EMPEZAR A JUGAR!</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         PANTALLA 3: JUEGO ACTIVO
+         ======================================================================= -->
+    <section id="screen-game" class="screen" aria-label="Partida en curso">
+      <div class="game-layout">
+        <!-- HUD Superior -->
+        <div class="hud-bar">
+          <!-- Tarjeta Jugador 1 -->
+          <div id="hud-p1" class="player-hud active-turn">
+            <div class="player-id">
+              <div class="player-avatar" id="hud-p1-avatar">🦊</div>
+              <div>
+                <div class="player-name" id="hud-p1-name">Jugador 1</div>
+                <div class="player-score" id="hud-p1-score">0 pts</div>
+              </div>
+            </div>
+            <div class="hearts-box" id="hud-p1-hearts"></div>
+          </div>
+
+          <!-- Centro: Turno / Nivel / Racha / Barra de tiempo -->
+          <div class="hud-center">
+            <div class="turn-banner" id="hud-turn-banner">🎵 Nivel 1: Explorador</div>
+            <div class="streak-pill" id="hud-streak">🔥 Racha: 0 (x1)</div>
+            <div class="timer-track" id="timer-track" style="display:none;">
+              <div class="timer-fill" id="timer-fill"></div>
+            </div>
+          </div>
+
+          <!-- Tarjeta Jugador 2 (o panel de nivel en modo 1 Jugador) -->
+          <div id="hud-p2" class="player-hud inactive-turn">
+            <div class="player-id">
+              <div class="player-avatar" id="hud-p2-avatar">🐼</div>
+              <div>
+                <div class="player-name" id="hud-p2-name">Jugador 2</div>
+                <div class="player-score" id="hud-p2-score">0 pts</div>
+              </div>
+            </div>
+            <div class="hearts-box" id="hud-p2-hearts"></div>
+          </div>
+        </div>
+
+        <!-- Zona Central: Pentagrama + Mascota -->
+        <div class="stage-area">
+          <div class="staff-card">
+            <div class="staff-top-info">
+              <div class="clef-tag" id="game-clef-tag">Clave de Sol</div>
+              <div class="hint-tag" id="game-hint-tag">¡Mira dónde está la nota!</div>
+            </div>
+
+            <!-- SVG del Pentagrama de Juego (dibujado dinámicamente en JS) -->
+            <svg id="game-staff-svg" viewBox="0 0 640 280" role="img" aria-label="Pentagrama con una nota musical para adivinar"></svg>
+
+            <div class="feedback-toast" id="feedback-toast">¡GENIAL! +100</div>
+          </div>
+
+          <!-- Tarjeta de la Mascota Solcito -->
+          <div class="mascot-card">
+            <div class="mascot-bubble" id="mascot-text">
+              ¿Qué nota ha aparecido en el pentagrama? 🎶
+            </div>
+
+            <div class="mascot-svg-wrap" id="mascot-wrap">
+              <!-- Mascota musical SVG expresiva (cambia de cara con JS) -->
+              <svg id="mascot-svg" viewBox="0 0 140 140" width="136" height="136" aria-hidden="true"></svg>
+            </div>
+
+            <button id="btn-replay-note" class="btn-listen">
+              🔊 Escuchar Nota <span class="kbd">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Botonera de Respuestas: 7 Notas Musicales -->
+        <div class="note-buttons-grid" id="note-buttons-grid">
+          <button class="note-btn" data-note="DO"><span class="key-badge">1</span><span class="note-label">DO</span><span class="note-cipher">C</span></button>
+          <button class="note-btn" data-note="RE"><span class="key-badge">2</span><span class="note-label">RE</span><span class="note-cipher">D</span></button>
+          <button class="note-btn" data-note="MI"><span class="key-badge">3</span><span class="note-label">MI</span><span class="note-cipher">E</span></button>
+          <button class="note-btn" data-note="FA"><span class="key-badge">4</span><span class="note-label">FA</span><span class="note-cipher">F</span></button>
+          <button class="note-btn" data-note="SOL"><span class="key-badge">5</span><span class="note-label">SOL</span><span class="note-cipher">G</span></button>
+          <button class="note-btn" data-note="LA"><span class="key-badge">6</span><span class="note-label">LA</span><span class="note-cipher">A</span></button>
+          <button class="note-btn" data-note="SI"><span class="key-badge">7</span><span class="note-label">SI</span><span class="note-cipher">B</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         PANTALLA 4: GUÍA INTERACTIVA DE NOTAS Y CLAVES
+         ======================================================================= -->
+    <section id="screen-guide" class="screen" aria-label="Guía de notas musicales y claves">
+      <div class="guide-layout">
+        <!-- Barra superior de la guía -->
+        <div class="guide-toolbar">
+          <div class="guide-tabs">
+            <button id="tab-guide-sol" class="tab-btn active">🎼 Clave de Sol</button>
+            <button id="tab-guide-fa" class="tab-btn">🎹 Clave de Fa</button>
+            <button id="btn-play-scale" class="btn-pill" style="background: rgba(46, 229, 157, 0.25); border-color: var(--accent-green);">
+              ▶ Tocar Escala Completa
+            </button>
+          </div>
+          <div style="display:flex; gap:10px;">
+            <button id="btn-guide-play-now" class="btn-gold" style="padding: 10px 20px; font-size: 1.05rem;">
+              🎮 ¡Practicar Jugando!
+            </button>
+            <button id="btn-guide-back" class="btn-pill">⬅️ Menú</button>
+          </div>
+        </div>
+
+        <!-- Contenido de la guía: Pentagrama interactivo + Tarjeta explicativa -->
+        <div class="guide-main">
+          <div class="guide-staff-panel">
+            <div class="guide-staff-header">
+              <span id="guide-staff-title">Escala en Clave de Sol (Do a Do agudo)</span>
+              <span style="font-size: 0.95rem; color: #5c65a6;">Elige una nota para verla y oírla</span>
+            </div>
+
+            <!-- Pentagrama con TODAS las notas dibujadas en escalera -->
+            <svg id="guide-staff-svg" viewBox="0 0 780 275" role="img" aria-label="Escala musical completa en el pentagrama"></svg>
+
+            <!-- Botones interactivos para cada nota de la escala -->
+            <div class="guide-scale-buttons" id="guide-scale-buttons"></div>
+          </div>
+
+          <!-- Panel derecho: Correspondencia detallada y trucos -->
+          <div class="guide-detail-panel">
+            <div class="detail-note-hero">
+              <div class="detail-color-circle" id="detail-circle">DO</div>
+              <div class="detail-note-meta">
+                <h3 id="detail-name">DO (C)</h3>
+                <p id="detail-position">1ª línea adicional abajo</p>
+              </div>
+            </div>
+
+            <div class="trick-card">
+              <strong>🧠 Truco para recordarla:</strong>
+              <span id="detail-trick">¡DO central lleva su propio cinturón! Es una rayita extra debajo del pentagrama.</span>
+            </div>
+
+            <div class="clef-explain-card">
+              <strong id="detail-clef-title">🎼 ¿Qué hace la Clave de Sol?</strong>
+              <span id="detail-clef-desc">
+                Su espiral nace en la 2ª línea empezando desde abajo. ¡Por eso cualquier nota en la 2ª línea se llama SOL!
+              </span>
+            </div>
+
+            <div class="correspondence-strip">
+              <div class="corr-box">
+                <span>EN LAS 5 LÍNEAS (abajo → arriba)</span>
+                <b id="corr-lines">MI • SOL • SI • RE • FA</b>
+              </div>
+              <div class="corr-box">
+                <span>EN LOS 4 ESPACIOS (abajo → arriba)</span>
+                <b id="corr-spaces">FA • LA • DO • MI</b>
+              </div>
+            </div>
+
+            <button id="btn-guide-hear-selected" class="btn-listen">
+              🔊 Volver a escuchar esta nota
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         PANTALLA 5: FIN DE PARTIDA / VICTORIA
+         ======================================================================= -->
+    <section id="screen-gameover" class="screen" aria-label="Resultados de la partida">
+      <div class="gameover-wrap">
+        <div class="gameover-card">
+          <div class="trophy-icon" id="gameover-icon">🏆</div>
+          <h2 class="gameover-title" id="gameover-title">¡Partida Terminada!</h2>
+          <p class="gameover-subtitle" id="gameover-subtitle">¡Has tocado como una auténtica estrella musical!</p>
+
+          <div class="results-grid" id="gameover-stats"></div>
+
+          <div class="gameover-actions">
+            <button id="btn-play-again" class="btn-primary">🔄 Jugar Otra Vez</button>
+            <button id="btn-gameover-guide" class="btn-gold">📖 Repasar Notas</button>
+            <button id="btn-gameover-menu" class="btn-secondary">🏠 Menú Principal</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BARRA DE AYUDA PARA EL MANDO DE TV LG -->
+    <footer class="remote-bar" aria-label="Controles del mando de televisión">
+      <span class="remote-chip"><span class="kbd">◀ ▲ ▼ ▶</span> Moverse</span>
+      <span class="remote-chip"><span class="kbd">OK / Enter</span> Seleccionar</span>
+      <span class="remote-chip"><span class="kbd">1 - 7</span> Elegir DO a SI</span>
+      <span class="remote-chip"><span class="kbd">0</span> Escuchar nota</span>
+      <span class="remote-chip"><span class="kbd">Atrás</span> Menú</span>
+    </footer>
+  </div>
+
+  <!-- =========================================================================
+       JAVASCRIPT INTEGRADO: AUDIO, PENTAGRAMA SVG, LÓGICA DE JUEGO Y MANDO TV
+       ========================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* =======================================================================
+         A. DATOS MUSICALES: NOTAS, COLORES, FRECUENCIAS, POSICIONES Y TRUCOS
+         step = 0 es la 1ª línea inferior del pentagrama (y = 196).
+         Cada +1 en step sube medio espacio (línea -> espacio -> línea = 14px).
+         ======================================================================= */
+      const NOTE_COLORS = {
+        DO:  { bg: '#ff4d6d', text: '#ffffff', cipher: 'C' },
+        RE:  { bg: '#ff8c42', text: '#ffffff', cipher: 'D' },
+        MI:  { bg: '#ffd166', text: '#241800', cipher: 'E' },
+        FA:  { bg: '#2ee59d', text: '#05261a', cipher: 'F' },
+        SOL: { bg: '#3a86ff', text: '#ffffff', cipher: 'G' },
+        LA:  { bg: '#8338ec', text: '#ffffff', cipher: 'A' },
+        SI:  { bg: '#ff5ca8', text: '#ffffff', cipher: 'B' }
+      };
+
+      // Catálogo completo de notas en Clave de Sol (Treble Clef)
+      const TREBLE_NOTES = [
+        { name: 'DO',  octave: 4, step: -2, freq: 261.63, posText: '1ª línea adicional abajo', trick: '¡DO central lleva su propio cinturón! Tiene una rayita atravesada debajo del pentagrama.', inScale: true,  tier: 1 },
+        { name: 'RE',  octave: 4, step: -1, freq: 293.66, posText: 'Colgando bajo la 1ª línea', trick: 'RE está pegadito justo debajo de la primera línea, como si estuviera colgado.', inScale: true,  tier: 1 },
+        { name: 'MI',  octave: 4, step: 0,  freq: 329.63, posText: '1ª línea (la de abajo)', trick: 'MI abre el pentagrama: ¡es la nota que pisa la primera línea!', inScale: true,  tier: 1 },
+        { name: 'FA',  octave: 4, step: 1,  freq: 349.23, posText: '1º espacio', trick: 'FA vive en el primer espacio. Recuerda los espacios de abajo a arriba: FA - LA - DO - MI.', inScale: true,  tier: 1 },
+        { name: 'SOL', octave: 4, step: 2,  freq: 392.00, posText: '2ª línea (la de la Clave)', trick: '¡Fácil! La espiral de la Clave de Sol rodea justo la 2ª línea: esa es SOL.', inScale: true,  tier: 1 },
+        { name: 'LA',  octave: 4, step: 3,  freq: 440.00, posText: '2º espacio', trick: 'LA descansa en el segundo espacio, justo encima de la línea de SOL.', inScale: true,  tier: 1 },
+        { name: 'SI',  octave: 4, step: 4,  freq: 493.88, posText: '3ª línea (¡en todo el medio!)', trick: 'SI está en la línea central del pentagrama (la 3ª). ¡Fácil de ver porque está en medio!', inScale: true,  tier: 1 },
+        { name: 'DO',  octave: 5, step: 5,  freq: 523.25, posText: '3º espacio (Do agudo)', trick: 'DO agudo brilla en el tercer espacio (FA - LA - DO - MI).', inScale: true,  tier: 1 },
+        { name: 'RE',  octave: 5, step: 6,  freq: 587.33, posText: '4ª línea (Re agudo)', trick: 'RE agudo sube hasta la cuarta línea del pentagrama.', inScale: false, tier: 2 },
+        { name: 'MI',  octave: 5, step: 7,  freq: 659.25, posText: '4º espacio (Mi agudo)', trick: 'MI agudo es el último espacio dentro del pentagrama (FA - LA - DO - MI).', inScale: false, tier: 2 },
+        { name: 'FA',  octave: 5, step: 8,  freq: 698.46, posText: '5ª línea (la más alta)', trick: 'FA agudo está arriba del todo, ¡en el tejado del pentagrama!', inScale: false, tier: 2 }
+      ];
+
+      // Catálogo completo de notas en Clave de Fa (Bass Clef en 4ª línea)
+      const BASS_NOTES = [
+        { name: 'SOL', octave: 2, step: 0,  freq: 98.00,  posText: '1ª línea (la de abajo)', trick: 'En Clave de Fa, la 1ª línea es SOL grave.', inScale: false, tier: 2 },
+        { name: 'LA',  octave: 2, step: 1,  freq: 110.00, posText: '1º espacio', trick: 'LA grave vive en el primer espacio (LA - DO - MI - SOL).', inScale: false, tier: 2 },
+        { name: 'SI',  octave: 2, step: 2,  freq: 123.47, posText: '2ª línea', trick: 'SI grave está sentado en la 2ª línea.', inScale: false, tier: 2 },
+        { name: 'DO',  octave: 3, step: 3,  freq: 130.81, posText: '2º espacio', trick: 'DO en Clave de Fa vive en el segundo espacio (LA - DO - MI - SOL).', inScale: true,  tier: 1 },
+        { name: 'RE',  octave: 3, step: 4,  freq: 146.83, posText: '3ª línea (en todo el medio)', trick: 'RE está en la línea del medio (la 3ª) en Clave de Fa.', inScale: true,  tier: 1 },
+        { name: 'MI',  octave: 3, step: 5,  freq: 164.81, posText: '3º espacio', trick: 'MI vive en el tercer espacio (LA - DO - MI - SOL).', inScale: true,  tier: 1 },
+        { name: 'FA',  octave: 3, step: 6,  freq: 174.61, posText: '4ª línea (entre los 2 puntos)', trick: '¡Truco estrella! Los dos puntitos de la Clave de Fa abrazan la 4ª línea: esa siempre es FA.', inScale: true,  tier: 1 },
+        { name: 'SOL', octave: 3, step: 7,  freq: 196.00, posText: '4º espacio', trick: 'SOL vive en el cuarto espacio, justo encima de la línea de FA.', inScale: true,  tier: 1 },
+        { name: 'LA',  octave: 3, step: 8,  freq: 220.00, posText: '5ª línea (la más alta)', trick: 'LA está en la línea más alta del pentagrama en Clave de Fa.', inScale: true,  tier: 1 },
+        { name: 'SI',  octave: 3, step: 9,  freq: 246.94, posText: 'Encima de la 5ª línea', trick: 'SI está descansando justo encima del tejado del pentagrama.', inScale: true,  tier: 1 },
+        { name: 'DO',  octave: 4, step: 10, freq: 261.63, posText: '1ª línea adicional arriba', trick: '¡Es el mismo DO central! En Clave de Fa aparece arriba con su rayita extra.', inScale: true,  tier: 1 }
+      ];
+
+      // Avatares divertidos para niños de 9 años
+      const AVATARS = [
+        { icon: '🦊', name: 'Zorro Rock' },
+        { icon: '🐼', name: 'Panda Pop' },
+        { icon: '🦄', name: 'Uni Melodía' },
+        { icon: '🤖', name: 'Robo Synth' },
+        { icon: '🐱', name: 'Gato Jazz' },
+        { icon: '🦖', name: 'Dino Ritmo' }
+      ];
+
+      // Frases alegres de la mascota "Solcito"
+      const PRAISE_PHRASES = [
+        '¡BRUTAL! ¡Lo clavaste! 🌟',
+        '¡Súper oído musical! 🎵',
+        '¡Así se lee música! 🚀',
+        '¡Eres una estrella! ⭐',
+        '¡Qué rapidez! ¡Bravo! 🎉',
+        '¡Melodía perfecta! 🎹'
+      ];
+
+      const STREAK_PHRASES = [
+        '🔥 ¡ESTÁS EN LLAMAS! ¡Menuda racha!',
+        '⚡ ¡IMPARABLE! ¡Nivel súper estrella!',
+        '🏆 ¡MAESTRO DEL PENTAGRAMA!'
+      ];
+
+      /* =======================================================================
+         B. MOTOR DE AUDIO CON WEB AUDIO API (SIN ARCHIVOS EXTERNOS)
+         Sintetiza un sonido cálido tipo marimba/piano eléctrico + efectos de juego
+         ======================================================================= */
+      const SoundEngine = {
+        ctx: null,
+        enabled: true,
+
+        // Inicializa o reactiva el contexto de audio tras interacción del usuario
+        init: function () {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(function () {});
+          }
+        },
+
+        // Reproduce una nota musical exacta (frecuencia en Hz) con armónicos agradables
+        playNote: function (freq, duration) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const dur = duration || 0.75;
+          const now = this.ctx.currentTime;
+
+          // Oscilador principal (onda triangular cálida)
+          const osc1 = this.ctx.createOscillator();
+          // Segundo armónico suave (ayuda a oír bien notas graves en altavoces de TV)
+          const osc2 = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const gain2 = this.ctx.createGain();
+
+          osc1.type = 'triangle';
+          osc1.frequency.setValueAtTime(freq, now);
+
+          osc2.type = 'sine';
+          osc2.frequency.setValueAtTime(freq * 2, now);
+
+          // Envolvente suave (ataque rápido y caída dulce tipo piano/xilófono)
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.36, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          gain2.gain.setValueAtTime(0.001, now);
+          gain2.gain.linearRampToValueAtTime(0.14, now + 0.015);
+          gain2.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.65);
+
+          osc1.connect(gain);
+          osc2.connect(gain2);
+          gain.connect(this.ctx.destination);
+          gain2.connect(this.ctx.destination);
+
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + dur + 0.05);
+          osc2.stop(now + dur + 0.05);
+        },
+
+        // Efecto alegre de acierto (acorde ascendente brillante)
+        playCorrect: function (streak) {
+          if (!this.enabled) return;
+          const bonusShift = Math.min(streak, 6) * 25;
+          this.playTone(523.25 + bonusShift, 0.14, 'triangle', 0.22, 0);
+          this.playTone(659.25 + bonusShift, 0.16, 'triangle', 0.22, 0.08);
+          this.playTone(783.99 + bonusShift, 0.28, 'sine', 0.24, 0.16);
+        },
+
+        // Efecto simpático de error ("boing" descendente suave, sin asustar)
+        playWrong: function () {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(125, now + 0.3);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.34);
+        },
+
+        // Fanfarria de victoria o fin de partida
+        playFanfare: function () {
+          if (!this.enabled) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((f, idx) => {
+            this.playTone(f, idx === 3 ? 0.55 : 0.18, 'triangle', 0.24, idx * 0.11);
+          });
+        },
+
+        // Clic sutil al navegar por botones
+        playClick: function () {
+          if (!this.enabled) return;
+          this.playTone(680, 0.045, 'sine', 0.08, 0);
+        },
+
+        // Auxiliar para tonos cortos con retardo
+        playTone: function (freq, dur, type, volume, delay) {
+          this.init();
+          if (!this.ctx) return;
+          const start = this.ctx.currentTime + (delay || 0);
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(volume || 0.2, start + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + dur + 0.02);
+        }
+      };
+
+      /* =======================================================================
+         C. MOTOR DE CONFETI EN CANVAS (CELEBRACIONES VISUALES)
+         ======================================================================= */
+      const Confetti = {
+        canvas: document.getElementById('confetti-canvas'),
+        ctx: null,
+        particles: [],
+        running: false,
+
+        init: function () {
+          this.ctx = this.canvas.getContext('2d');
+          this.resize();
+          window.addEventListener('resize', () => this.resize());
+        },
+
+        resize: function () {
+          this.canvas.width = window.innerWidth;
+          this.canvas.height = window.innerHeight;
+        },
+
+        burst: function (count) {
+          const colors = ['#ff4d6d', '#ff8c42', '#ffd166', '#2ee59d', '#00e5ff', '#a855f7', '#ff5ca8'];
+          const total = count || 60;
+          for (let i = 0; i < total; i++) {
+            this.particles.push({
+              x: this.canvas.width * (0.2 + Math.random() * 0.6),
+              y: this.canvas.height * 0.35,
+              vx: (Math.random() - 0.5) * 14,
+              vy: -Math.random() * 12 - 4,
+              size: 7 + Math.random() * 8,
+              color: colors[Math.floor(Math.random() * colors.length)],
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 0.25,
+              life: 1
+            });
+          }
+          if (!this.running) {
+            this.running = true;
+            this.loop();
+          }
+        },
+
+        loop: function () {
+          if (!this.ctx) return;
+          this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.32; // gravedad
+            p.rot += p.vrot;
+            p.life -= 0.014;
+            if (p.life <= 0 || p.y > this.canvas.height + 30) {
+              this.particles.splice(i, 1);
+              continue;
+            }
+            this.ctx.save();
+            this.ctx.globalAlpha = Math.max(0, p.life);
+            this.ctx.translate(p.x, p.y);
+            this.ctx.rotate(p.rot);
+            this.ctx.fillStyle = p.color;
+            this.ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+            this.ctx.restore();
+          }
+          if (this.particles.length > 0) {
+            requestAnimationFrame(() => this.loop());
+          } else {
+            this.running = false;
+          }
+        }
+      };
+
+      /* =======================================================================
+         D. RENDERIZADOR SVG DE PENTAGRAMA, CLAVES (SOL Y FA) Y NOTAS
+         Dibuja todo en SVG puro para que se vea nítido en cualquier TV LG
+         ======================================================================= */
+      const StaffRenderer = {
+        // Coordenada Y de la 1ª línea (abajo) = 196, cada paso (línea/espacio) = 14px
+        stepToY: function (step) {
+          return 196 - step * 14;
+        },
+
+        // Devuelve el SVG de la Clave de Sol (centrada en la 2ª línea y=168)
+        trebleClefSVG: function (xOffset) {
+          const x = xOffset || 0;
+          return `
+            <g transform="translate(${x}, 0)" aria-label="Clave de Sol">
+              <!-- Espiral y cuerpo elegante de la Clave de Sol -->
+              <path d="M 88 182
+                       C 74 182, 66 171, 69 158
+                       C 72 145, 86 140, 97 148
+                       C 108 156, 108 176, 94 186
+                       C 76 198, 52 186, 54 160
+                       C 56 130, 96 106, 96 72
+                       C 96 54, 86 44, 79 48
+                       C 71 53, 70 74, 77 104
+                       L 90 212
+                       C 92 228, 79 236, 68 230
+                       C 61 226, 60 216, 67 212"
+                    fill="none" stroke="#1e2454" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+              <!-- Punto central en la 2ª línea (SOL) y remate inferior -->
+              <circle cx="84" cy="168" r="4.5" fill="#3a86ff" opacity="0.85" />
+              <circle cx="67" cy="216" r="5.5" fill="#1e2454" />
+            </g>
+          `;
+        },
+
+        // Devuelve el SVG de la Clave de Fa (centrada en la 4ª línea y=112 con sus 2 puntos)
+        bassClefSVG: function (xOffset) {
+          const x = xOffset || 0;
+          return `
+            <g transform="translate(${x}, 0)" aria-label="Clave de Fa">
+              <!-- Punto de inicio en la 4ª línea (FA) -->
+              <circle cx="66" cy="112" r="8.5" fill="#1e2454" />
+              <!-- Curva principal de la Clave de Fa -->
+              <path d="M 66 112
+                       C 62 92, 78 82, 94 86
+                       C 110 90, 115 112, 108 134
+                       C 100 158, 78 178, 56 190"
+                    fill="none" stroke="#1e2454" stroke-width="7.5" stroke-linecap="round" />
+              <!-- Los dos puntos característicos abrazando la 4ª línea (y=98 y y=126) -->
+              <circle cx="124" cy="98"  r="5.5" fill="#2ec4b6" stroke="#1e2454" stroke-width="2" />
+              <circle cx="124" cy="126" r="5.5" fill="#2ec4b6" stroke="#1e2454" stroke-width="2" />
+            </g>
+          `;
+        },
+
+        // Dibuja las 5 líneas horizontales del pentagrama y barras laterales
+        staffLinesSVG: function (x1, x2) {
+          let html = '';
+          const lineYs = [84, 112, 140, 168, 196];
+          lineYs.forEach(function (y) {
+            html += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#323966" stroke-width="2.6" />`;
+          });
+          // Barra inicial y doble barra final
+          html += `<line x1="${x1}" y1="84" x2="${x1}" y2="196" stroke="#1e2454" stroke-width="4" />`;
+          html += `<line x1="${x2 - 8}" y1="84" x2="${x2 - 8}" y2="196" stroke="#1e2454" stroke-width="2.5" />`;
+          html += `<line x1="${x2}" y1="84" x2="${x2}" y2="196" stroke="#1e2454" stroke-width="6" />`;
+          return html;
+        },
+
+        // Dibuja una nota musical con su cabeza ovalada, plica y líneas adicionales si necesita
+        noteSVG: function (cx, note, options) {
+          const opts = options || {};
+          const y = this.stepToY(note.step);
+          const colorInfo = NOTE_COLORS[note.name];
+          const fillColor = opts.colored ? colorInfo.bg : '#161a38';
+          const strokeColor = opts.colored ? '#161a38' : '#161a38';
+          const stemUp = note.step < 4; // Regla musical: debajo de la 3ª línea -> plica hacia arriba
+          const rx = opts.small ? 13 : 17;
+          const ry = opts.small ? 9.5 : 12.2;
+          const stemLen = opts.small ? 62 : 76;
+
+          let html = `<g class="${opts.className || ''}" ${opts.dataIndex !== undefined ? `data-guide-idx="${opts.dataIndex}"` : ''} style="${opts.clickable ? 'cursor:pointer;' : ''}">`;
+
+          // Halo brillante detrás de la nota activa
+          if (opts.highlight) {
+            html += `<circle cx="${cx}" cy="${y}" r="${opts.small ? 24 : 32}" fill="${colorInfo.bg}" opacity="0.25" />`;
+          }
+
+          // Líneas adicionales si la nota sale del pentagrama (ej: Do central)
+          if (note.step <= -2) {
+            for (let s = -2; s >= note.step; s -= 2) {
+              const ly = this.stepToY(s);
+              html += `<line x1="${cx - rx - 11}" y1="${ly}" x2="${cx + rx + 11}" y2="${ly}" stroke="#1e2454" stroke-width="3" stroke-linecap="round" />`;
+            }
+          }
+          if (note.step >= 10) {
+            for (let s = 10; s <= note.step; s += 2) {
+              const ly = this.stepToY(s);
+              html += `<line x1="${cx - rx - 11}" y1="${ly}" x2="${cx + rx + 11}" y2="${ly}" stroke="#1e2454" stroke-width="3" stroke-linecap="round" />`;
+            }
+          }
+
+          // Plica (palito de la nota)
+          if (stemUp) {
+            html += `<line x1="${cx + rx - 2}" y1="${y - 2}" x2="${cx + rx - 2}" y2="${y - stemLen}" stroke="${strokeColor}" stroke-width="${opts.small ? 3.8 : 4.6}" stroke-linecap="round" />`;
+          } else {
+            html += `<line x1="${cx - rx + 2}" y1="${y + 2}" x2="${cx - rx + 2}" y2="${y + stemLen}" stroke="${strokeColor}" stroke-width="${opts.small ? 3.8 : 4.6}" stroke-linecap="round" />`;
+          }
+
+          // Cabeza ovalada inclinada de la nota
+          html += `<ellipse cx="${cx}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(-18 ${cx} ${y})" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2.5" />`;
+
+          // Brillo simpático dentro de la nota
+          html += `<ellipse cx="${cx - 4}" cy="${y - 3}" rx="${rx * 0.28}" ry="${ry * 0.22}" transform="rotate(-18 ${cx} ${y})" fill="#ffffff" opacity="0.45" />`;
+
+          // Etiqueta de texto debajo (usada en la Guía y al revelar respuesta tras un error)
+          if (opts.showLabel) {
+            const labelY = opts.labelY || 256;
+            html += `
+              <rect x="${cx - 26}" y="${labelY - 21}" width="52" height="28" rx="9" fill="${colorInfo.bg}" />
+              <text x="${cx}" y="${labelY - 2}" text-anchor="middle" font-size="16" font-weight="900" fill="${colorInfo.text}">${note.name}</text>
+            `;
+          }
+
+          html += `</g>`;
+          return html;
+        },
+
+        // Dibuja el pentagrama principal de juego con una única nota grande y clara
+        renderGameStaff: function (svgEl, clef, note, colored, revealLabel) {
+          let content = '';
+          content += this.staffLinesSVG(34, 606);
+          content += (clef === 'sol') ? this.trebleClefSVG(8) : this.bassClefSVG(8);
+          content += this.noteSVG(365, note, {
+            colored: colored,
+            highlight: true,
+            showLabel: revealLabel,
+            labelY: 262
+          });
+          svgEl.innerHTML = content;
+        },
+
+        // Dibuja la escala completa en la pantalla de Guía Interactiva
+        renderGuideStaff: function (svgEl, clef, notesList, selectedIdx) {
+          let content = '';
+          content += this.staffLinesSVG(26, 756);
+          content += (clef === 'sol') ? this.trebleClefSVG(0) : this.bassClefSVG(0);
+
+          const startX = 185;
+          const spacing = (715 - startX) / (notesList.length - 1);
+
+          notesList.forEach((note, idx) => {
+            const cx = startX + idx * spacing;
+            const isSelected = idx === selectedIdx;
+            content += this.noteSVG(cx, note, {
+              colored: true,
+              small: true,
+              highlight: isSelected,
+              showLabel: true,
+              labelY: 260,
+              clickable: true,
+              dataIndex: idx
+            });
+          });
+
+          svgEl.innerHTML = content;
+        }
+      };
+
+      /* =======================================================================
+         E. MASCOTA MUSICAL "SOLCITO" (EXPRESIONES SEGÚN EL ESTADO DEL JUEGO)
+         ======================================================================= */
+      function renderMascot(mood) {
+        const svg = document.getElementById('mascot-svg');
+        let face = '';
+
+        if (mood === 'cool') {
+          // Gafas de sol para rachas de 4+
+          face = `
+            <rect x="40" y="55" width="26" height="16" rx="5" fill="#111827" stroke="#ffd166" stroke-width="2.5"/>
+            <rect x="74" y="55" width="26" height="16" rx="5" fill="#111827" stroke="#ffd166" stroke-width="2.5"/>
+            <line x1="66" y1="62" x2="74" y2="62" stroke="#ffd166" stroke-width="3"/>
+            <path d="M 52 86 Q 70 102 88 86" fill="none" stroke="#1e1b4b" stroke-width="5" stroke-linecap="round"/>
+          `;
+        } else if (mood === 'happy') {
+          // Ojos sonrientes y boca feliz
+          face = `
+            <path d="M 46 66 Q 54 56 62 66" fill="none" stroke="#1e1b4b" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 78 66 Q 86 56 94 66" fill="none" stroke="#1e1b4b" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 50 82 Q 70 104 90 82 Z" fill="#ff4d6d" stroke="#1e1b4b" stroke-width="3"/>
+          `;
+        } else if (mood === 'oops') {
+          // Cara sorprendida / graciosa al equivocarse
+          face = `
+            <circle cx="53" cy="63" r="6" fill="#1e1b4b"/>
+            <circle cx="87" cy="63" r="6" fill="#1e1b4b"/>
+            <circle cx="70" cy="88" r="9" fill="#ff4d6d" stroke="#1e1b4b" stroke-width="3"/>
+          `;
+        } else {
+          // Cara normal atenta y simpática
+          face = `
+            <circle cx="53" cy="63" r="6.5" fill="#1e1b4b"/>
+            <circle cx="87" cy="63" r="6.5" fill="#1e1b4b"/>
+            <circle cx="55" cy="60.5" r="2.2" fill="#ffffff"/>
+            <circle cx="89" cy="60.5" r="2.2" fill="#ffffff"/>
+            <path d="M 54 84 Q 70 96 86 84" fill="none" stroke="#1e1b4b" stroke-width="5" stroke-linecap="round"/>
+          `;
+        }
+
+        svg.innerHTML = `
+          <!-- Rayos brillantes -->
+          <circle cx="70" cy="72" r="54" fill="#ffd166" opacity="0.22" />
+          <!-- Auriculares musicales -->
+          <path d="M 24 72 C 24 34, 116 34, 116 72" fill="none" stroke="#00e5ff" stroke-width="8" stroke-linecap="round"/>
+          <rect x="14" y="60" width="16" height="30" rx="8" fill="#ff5ca8" stroke="#ffffff" stroke-width="2.5"/>
+          <rect x="110" y="60" width="16" height="30" rx="8" fill="#ff5ca8" stroke="#ffffff" stroke-width="2.5"/>
+          <!-- Cuerpo brillante de Solcito -->
+          <circle cx="70" cy="74" r="42" fill="#ffd166" stroke="#ff9f1c" stroke-width="4"/>
+          <!-- Mejillas rosadas -->
+          <circle cx="43" cy="78" r="6" fill="#ff758f" opacity="0.55"/>
+          <circle cx="97" cy="78" r="6" fill="#ff758f" opacity="0.55"/>
+          ${face}
+        `;
+      }
+
+      /* =======================================================================
+         F. ESTADO GLOBAL DE LA APLICACIÓN
+         ======================================================================= */
+      const State = {
+        currentScreen: 'home',
+        mode: 1,              // 1 o 2 jugadores
+        difficulty: 'easy',   // 'easy' | 'normal' | 'hard'
+        clefSetting: 'sol',   // 'sol' | 'fa' | 'both'
+        p1AvatarIdx: 0,
+        p2AvatarIdx: 1,
+
+        // Estado durante partida activa
+        players: [],
+        activePlayerIdx: 0,
+        currentClef: 'sol',
+        currentNote: null,
+        lastNoteKey: '',
+        locked: false,        // Bloquea pulsaciones durante la pausa entre preguntas
+        timerId: null,
+        timeLeftMs: 0,
+        timeMaxMs: 0,
+        totalAnswered: 0,
+
+        // Estado de la Guía Interactiva
+        guideClef: 'sol',
+        guideSelectedIdx: 0,
+        scalePlayingTimer: null
+      };
+
+      /* =======================================================================
+         G. CAMBIO DE PANTALLAS Y NAVEGACIÓN ESPACIAL PARA MANDO DE TV LG
+         Permite moverse con las flechas del mando por cualquier pantalla
+         ======================================================================= */
+      function showScreen(name) {
+        stopTimer();
+        stopGuideScale();
+
+        State.currentScreen = name;
+        const allScreens = document.querySelectorAll('.screen');
+        allScreens.forEach(function (s) {
+          s.classList.remove('active');
+        });
+        document.getElementById('screen-' + name).classList.add('active');
+
+        // Mostrar u ocultar botón superior de Menú
+        document.getElementById('btn-home-top').style.display = (name === 'home') ? 'none' : 'inline-flex';
+        document.getElementById('btn-guide-top').style.display = (name === 'guide') ? 'none' : 'inline-flex';
+
+        // Enfocar automáticamente el botón principal de la nueva pantalla (vital para TV)
+        setTimeout(function () {
+          const defaultFocusMap = {
+            home: 'btn-mode-1p',
+            setup: 'btn-start-game',
+            game: null, // En juego enfocamos la nota central (FA) o primera nota
+            guide: 'tab-guide-sol',
+            gameover: 'btn-play-again'
+          };
+          const targetId = defaultFocusMap[name];
+          if (targetId) {
+            const el = document.getElementById(targetId);
+            if (el) el.focus();
+          } else if (name === 'game') {
+            const firstNote = document.querySelector('#note-buttons-grid .note-btn');
+            if (firstNote) firstNote.focus();
+          }
+        }, 40);
+      }
+
+      // Obtiene todos los botones visibles actualmente para navegar con D-Pad
+      function getVisibleFocusables() {
+        const activeScreen = document.querySelector('.screen.active');
+        const candidates = [];
+        document.querySelectorAll('.top-bar button').forEach(function (b) {
+          if (b.offsetParent !== null && !b.disabled) candidates.push(b);
+        });
+        if (activeScreen) {
+          activeScreen.querySelectorAll('button').forEach(function (b) {
+            if (b.offsetParent !== null && !b.disabled) candidates.push(b);
+          });
+        }
+        return candidates;
+      }
+
+      // Navegación espacial inteligente: busca el botón más cercano en la dirección pulsada
+      function moveFocusInDirection(dir) {
+        const items = getVisibleFocusables();
+        if (items.length === 0) return;
+
+        const current = document.activeElement;
+        if (!current || items.indexOf(current) === -1) {
+          items[0].focus();
+          return;
+        }
+
+        const curRect = current.getBoundingClientRect();
+        const curX = curRect.left + curRect.width / 2;
+        const curY = curRect.top + curRect.height / 2;
+
+        let best = null;
+        let bestScore = Infinity;
+
+        items.forEach(function (el) {
+          if (el === current) return;
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const dx = x - curX;
+          const dy = y - curY;
+
+          let valid = false;
+          let primary = 0;
+          let secondary = 0;
+
+          if (dir === 'right' && dx > 10) {
+            valid = true; primary = dx; secondary = Math.abs(dy);
+          } else if (dir === 'left' && dx < -10) {
+            valid = true; primary = -dx; secondary = Math.abs(dy);
+          } else if (dir === 'down' && dy > 10) {
+            valid = true; primary = dy; secondary = Math.abs(dx);
+          } else if (dir === 'up' && dy < -10) {
+            valid = true; primary = -dy; secondary = Math.abs(dx);
+          }
+
+          if (valid) {
+            // Penalizamos desviación perpendicular para que el movimiento se sienta natural
+            const score = primary + secondary * 2.4;
+            if (score < bestScore) {
+              bestScore = score;
+              best = el;
+            }
+          }
+        });
+
+        if (best) {
+          best.focus();
+          SoundEngine.playClick();
+        }
+      }
+
+      /* =======================================================================
+         H. CONFIGURACIÓN DE PARTIDA (AVATARES, DIFICULTAD Y CLAVE)
+         ======================================================================= */
+      function openSetup(numPlayers) {
+        State.mode = numPlayers;
+        const is2P = numPlayers === 2;
+        document.getElementById('setup-title').textContent = is2P
+          ? '⚔️ Configurar Duelo Musical (2 Jugadores)'
+          : '🎮 Configurar Aventura (1 Jugador)';
+
+        const wrap = document.getElementById('players-setup-wrap');
+        wrap.classList.toggle('single-player', !is2P);
+        document.getElementById('p2-picker-box').style.display = is2P ? 'flex' : 'none';
+
+        renderAvatarPickers();
+        showScreen('setup');
+      }
+
+      function renderAvatarPickers(refocusPlayer) {
+        const p1Container = document.getElementById('p1-avatars');
+        const p2Container = document.getElementById('p2-avatars');
+        p1Container.innerHTML = '';
+        p2Container.innerHTML = '';
+
+        AVATARS.forEach(function (av, idx) {
+          // Botón para Jugador 1
+          const b1 = document.createElement('button');
+          b1.className = 'avatar-btn' + (State.p1AvatarIdx === idx ? ' selected' : '');
+          b1.textContent = av.icon;
+          b1.setAttribute('aria-label', 'Jugador 1: ' + av.name);
+          b1.addEventListener('click', function () {
+            State.p1AvatarIdx = idx;
+            SoundEngine.playClick();
+            renderAvatarPickers(1);
+          });
+          p1Container.appendChild(b1);
+
+          // Botón para Jugador 2
+          const b2 = document.createElement('button');
+          b2.className = 'avatar-btn' + (State.p2AvatarIdx === idx ? ' selected' : '');
+          b2.textContent = av.icon;
+          b2.setAttribute('aria-label', 'Jugador 2: ' + av.name);
+          b2.addEventListener('click', function () {
+            State.p2AvatarIdx = idx;
+            SoundEngine.playClick();
+            renderAvatarPickers(2);
+          });
+          p2Container.appendChild(b2);
+        });
+
+        document.getElementById('p1-chosen-label').textContent =
+          AVATARS[State.p1AvatarIdx].icon + ' ' + AVATARS[State.p1AvatarIdx].name;
+        document.getElementById('p2-chosen-label').textContent =
+          AVATARS[State.p2AvatarIdx].icon + ' ' + AVATARS[State.p2AvatarIdx].name;
+
+        // Mantener el foco en el avatar pulsado para no perder el cursor del mando TV
+        if (refocusPlayer === 1 && p1Container.children[State.p1AvatarIdx]) {
+          p1Container.children[State.p1AvatarIdx].focus();
+        } else if (refocusPlayer === 2 && p2Container.children[State.p2AvatarIdx]) {
+          p2Container.children[State.p2AvatarIdx].focus();
+        }
+      }
+
+      /* =======================================================================
+         I. LÓGICA DEL JUEGO (1 O 2 JUGADORES, VIDAS, RACHAS, NIVELES Y RELOJ)
+         ======================================================================= */
+      function startGame() {
+        const maxLives = (State.difficulty === 'easy') ? 4 : 3;
+
+        State.players = [
+          {
+            id: 1,
+            name: State.mode === 2 ? ('J1 ' + AVATARS[State.p1AvatarIdx].name) : AVATARS[State.p1AvatarIdx].name,
+            avatar: AVATARS[State.p1AvatarIdx].icon,
+            lives: maxLives,
+            maxLives: maxLives,
+            score: 0,
+            streak: 0,
+            bestStreak: 0,
+            correctCount: 0
+          }
+        ];
+
+        if (State.mode === 2) {
+          State.players.push({
+            id: 2,
+            name: 'J2 ' + AVATARS[State.p2AvatarIdx].name,
+            avatar: AVATARS[State.p2AvatarIdx].icon,
+            lives: maxLives,
+            maxLives: maxLives,
+            score: 0,
+            streak: 0,
+            bestStreak: 0,
+            correctCount: 0
+          });
+        }
+
+        State.activePlayerIdx = 0;
+        State.lastNoteKey = '';
+        State.locked = false;
+        State.totalAnswered = 0;
+
+        // Mostrar u ocultar tarjeta del Jugador 2 en el HUD
+        const hudP2 = document.getElementById('hud-p2');
+        hudP2.style.visibility = (State.mode === 2) ? 'visible' : 'hidden';
+
+        showScreen('game');
+        updateHUD();
+        nextQuestion();
+      }
+
+      // Elige la siguiente nota según dificultad y clave, evitando repetir la misma seguida
+      function nextQuestion() {
+        State.locked = false;
+        hideFeedback();
+
+        // Elegir clave activa
+        if (State.clefSetting === 'both') {
+          State.currentClef = (Math.random() < 0.5) ? 'sol' : 'fa';
+        } else {
+          State.currentClef = State.clefSetting;
+        }
+
+        const fullPool = (State.currentClef === 'sol') ? TREBLE_NOTES : BASS_NOTES;
+        // En Fácil usamos las 8 notas de la escala base (tier 1); en Normal/Experto incluimos notas extra
+        const pool = (State.difficulty === 'easy')
+          ? fullPool.filter(function (n) { return n.tier === 1; })
+          : fullPool;
+
+        let chosen = pool[Math.floor(Math.random() * pool.length)];
+        let safety = 0;
+        while ((State.currentClef + chosen.name + chosen.octave) === State.lastNoteKey && safety < 10) {
+          chosen = pool[Math.floor(Math.random() * pool.length)];
+          safety++;
+        }
+
+        State.currentNote = chosen;
+        State.lastNoteKey = State.currentClef + chosen.name + chosen.octave;
+
+        // Dibujar pentagrama: en modo Fácil la nota lleva su color mágico de ayuda
+        const useColors = (State.difficulty === 'easy');
+        StaffRenderer.renderGameStaff(
+          document.getElementById('game-staff-svg'),
+          State.currentClef,
+          chosen,
+          useColors,
+          false
+        );
+
+        // Actualizar etiquetas sobre el pentagrama
+        document.getElementById('game-clef-tag').textContent =
+          (State.currentClef === 'sol') ? '🎼 Clave de Sol' : '🎹 Clave de Fa';
+
+        const hintEl = document.getElementById('game-hint-tag');
+        if (State.difficulty === 'easy') {
+          hintEl.textContent = '🎨 Pista: ' + chosen.posText;
+          hintEl.style.display = 'inline-block';
+        } else if (State.difficulty === 'normal') {
+          hintEl.textContent = '👀 Modo Lectura Real';
+          hintEl.style.display = 'inline-block';
+        } else {
+          hintEl.textContent = '⚡ ¡Rápido! Puntos x2';
+          hintEl.style.display = 'inline-block';
+        }
+
+        // Mascota atenta
+        const activePlayer = State.players[State.activePlayerIdx];
+        renderMascot(activePlayer.streak >= 4 ? 'cool' : 'idle');
+        document.getElementById('mascot-text').textContent =
+          (State.mode === 2)
+            ? ('¡Turno de ' + activePlayer.name + '! ¿Qué nota es?')
+            : '¿Qué nota suena en el pentagrama? 🎶';
+
+        // Reproducir la nota para entrenar también el oído
+        SoundEngine.playNote(chosen.freq, 0.8);
+
+        updateHUD();
+        startTimerIfNeeded();
+      }
+
+      // Reloj opcional para dar emoción en Normal y Experto (en Fácil no hay presión)
+      function startTimerIfNeeded() {
+        stopTimer();
+        const track = document.getElementById('timer-track');
+        const fill = document.getElementById('timer-fill');
+
+        if (State.difficulty === 'easy') {
+          track.style.display = 'none';
+          return;
+        }
+
+        track.style.display = 'block';
+        State.timeMaxMs = (State.difficulty === 'hard') ? 7500 : 14000;
+        State.timeLeftMs = State.timeMaxMs;
+        fill.style.width = '100%';
+
+        const stepMs = 100;
+        State.timerId = setInterval(function () {
+          if (State.locked) return;
+          State.timeLeftMs -= stepMs;
+          const pct = Math.max(0, (State.timeLeftMs / State.timeMaxMs) * 100);
+          fill.style.width = pct + '%';
+
+          if (State.timeLeftMs <= 0) {
+            stopTimer();
+            handleAnswer(null, null, true); // Tiempo agotado
+          }
+        }, stepMs);
+      }
+
+      function stopTimer() {
+        if (State.timerId) {
+          clearInterval(State.timerId);
+          State.timerId = null;
+        }
+      }
+
+      // Evalúa la respuesta del jugador (pulsando botón o tecla 1-7)
+      function handleAnswer(selectedName, btnEl, isTimeout) {
+        if (State.locked || State.currentScreen !== 'game') return;
+        State.locked = true;
+        stopTimer();
+
+        const player = State.players[State.activePlayerIdx];
+        const correctName = State.currentNote.name;
+        const isCorrect = (!isTimeout && selectedName === correctName);
+        const mascotWrap = document.getElementById('mascot-wrap');
+
+        if (isCorrect) {
+          // ¡ACIERTO!
+          player.streak++;
+          player.correctCount++;
+          if (player.streak > player.bestStreak) player.bestStreak = player.streak;
+
+          const multiplier = Math.min(4, 1 + Math.floor(player.streak / 3));
+          const diffBonus = (State.difficulty === 'hard') ? 2 : (State.difficulty === 'normal' ? 1.5 : 1);
+          const earned = Math.round(100 * multiplier * diffBonus);
+          player.score += earned;
+
+          // Recompensa de vida extra si logra 7 seguidas y le faltaba un corazón
+          let extraLifeMsg = '';
+          if (player.streak > 0 && player.streak % 7 === 0 && player.lives < player.maxLives) {
+            player.lives++;
+            extraLifeMsg = ' +❤️';
+          }
+
+          SoundEngine.playCorrect(player.streak);
+          if (btnEl) {
+            btnEl.classList.add('flash-correct');
+            setTimeout(function () { btnEl.classList.remove('flash-correct'); }, 650);
+          }
+
+          // Revelar la nota en color y nombre para reforzar la memoria visual
+          StaffRenderer.renderGameStaff(
+            document.getElementById('game-staff-svg'),
+            State.currentClef,
+            State.currentNote,
+            true,
+            true
+          );
+
+          showFeedback('¡SÍ! Era ' + correctName + '  +' + earned + extraLifeMsg, 'correct');
+
+          // Reacción de la mascota y confeti en rachas
+          if (player.streak >= 3) {
+            renderMascot('cool');
+            document.getElementById('mascot-text').textContent =
+              STREAK_PHRASES[Math.min(STREAK_PHRASES.length - 1, Math.floor((player.streak - 3) / 2))];
+            Confetti.burst(38);
+          } else {
+            renderMascot('happy');
+            document.getElementById('mascot-text').textContent =
+              PRAISE_PHRASES[Math.floor(Math.random() * PRAISE_PHRASES.length)];
+          }
+
+          mascotWrap.classList.remove('celebrate');
+          void mascotWrap.offsetWidth;
+          mascotWrap.classList.add('celebrate');
+
+          updateHUD();
+
+          setTimeout(function () {
+            advanceTurnOrContinue();
+          }, 1050);
+
+        } else {
+          // ERROR O TIEMPO AGOTADO
+          player.lives = Math.max(0, player.lives - 1);
+          player.streak = 0;
+
+          SoundEngine.playWrong();
+          if (btnEl) {
+            btnEl.classList.add('flash-wrong');
+            setTimeout(function () { btnEl.classList.remove('flash-wrong'); }, 650);
+          }
+
+          // Iluminar el botón correcto para que aprenda visualmente
+          const rightBtn = document.querySelector('.note-btn[data-note="' + correctName + '"]');
+          if (rightBtn) {
+            rightBtn.classList.add('flash-correct');
+            setTimeout(function () { rightBtn.classList.remove('flash-correct'); }, 1400);
+          }
+
+          // Revelar la nota correcta en el pentagrama y tocarla tras un instante
+          StaffRenderer.renderGameStaff(
+            document.getElementById('game-staff-svg'),
+            State.currentClef,
+            State.currentNote,
+            true,
+            true
+          );
+          setTimeout(function () {
+            SoundEngine.playNote(State.currentNote.freq, 0.7);
+          }, 320);
+
+          const prefix = isTimeout ? '⏰ ¡Se acabó el tiempo! ' : '😅 ¡Ups! ';
+          showFeedback(prefix + 'Era ' + correctName + ' (' + State.currentNote.posText + ')', 'wrong');
+
+          renderMascot('oops');
+          document.getElementById('mascot-text').textContent =
+            '¡Casi! Era ' + correctName + '. ¡A la próxima seguro que sí! 💪';
+
+          mascotWrap.classList.remove('oops');
+          void mascotWrap.offsetWidth;
+          mascotWrap.classList.add('oops');
+
+          updateHUD(true);
+
+          setTimeout(function () {
+            // Comprobar si algún jugador se ha quedado sin vidas
+            if (player.lives <= 0) {
+              finishGame();
+            } else {
+              advanceTurnOrContinue();
+            }
+          }, 1850);
+        }
+      }
+
+      function advanceTurnOrContinue() {
+        if (State.currentScreen !== 'game') return;
+        State.totalAnswered++;
+        if (State.mode === 2) {
+          State.activePlayerIdx = (State.activePlayerIdx === 0) ? 1 : 0;
+        }
+        nextQuestion();
+      }
+
+      // Actualiza corazones, puntos, nivel y turno en la barra HUD
+      function updateHUD(shakeLostHeart) {
+        const p1 = State.players[0];
+        if (!p1) return;
+
+        document.getElementById('hud-p1-avatar').textContent = p1.avatar;
+        document.getElementById('hud-p1-name').textContent = p1.name;
+        document.getElementById('hud-p1-score').textContent = p1.score + ' pts';
+        renderHearts('hud-p1-hearts', p1.lives, p1.maxLives, shakeLostHeart && State.activePlayerIdx === 0);
+
+        const hud1 = document.getElementById('hud-p1');
+        const hud2 = document.getElementById('hud-p2');
+
+        if (State.mode === 2 && State.players[1]) {
+          const p2 = State.players[1];
+          document.getElementById('hud-p2-avatar').textContent = p2.avatar;
+          document.getElementById('hud-p2-name').textContent = p2.name;
+          document.getElementById('hud-p2-score').textContent = p2.score + ' pts';
+          renderHearts('hud-p2-hearts', p2.lives, p2.maxLives, shakeLostHeart && State.activePlayerIdx === 1);
+
+          hud1.classList.toggle('active-turn', State.activePlayerIdx === 0);
+          hud1.classList.toggle('inactive-turn', State.activePlayerIdx !== 0);
+          hud2.classList.toggle('active-turn', State.activePlayerIdx === 1);
+          hud2.classList.toggle('inactive-turn', State.activePlayerIdx !== 1);
+
+          const active = State.players[State.activePlayerIdx];
+          document.getElementById('hud-turn-banner').textContent =
+            '👉 Turno: ' + active.avatar + ' ' + active.name;
+        } else {
+          hud1.classList.add('active-turn');
+          hud1.classList.remove('inactive-turn');
+          const level = 1 + Math.floor(p1.correctCount / 5);
+          const levelTitles = ['Explorador', 'Aprendiz', 'Melodía', 'Estrella Rock', 'Maestro Sinfónico'];
+          const title = levelTitles[Math.min(level - 1, levelTitles.length - 1)];
+          document.getElementById('hud-turn-banner').textContent = '🎵 Nivel ' + level + ': ' + title;
+        }
+
+        const activeP = State.players[State.activePlayerIdx];
+        const mult = Math.min(4, 1 + Math.floor(activeP.streak / 3));
+        document.getElementById('hud-streak').textContent =
+          '🔥 Racha: ' + activeP.streak + '  (Puntos x' + mult + ')';
+      }
+
+      function renderHearts(containerId, lives, maxLives, shake) {
+        const el = document.getElementById(containerId);
+        let html = '';
+        for (let i = 0; i < maxLives; i++) {
+          const isLost = i >= lives;
+          const isJustLost = shake && i === lives;
+          html += `<span class="heart ${isLost ? 'lost' : ''} ${isJustLost ? 'shake' : ''}">❤️</span>`;
+        }
+        el.innerHTML = html;
+      }
+
+      function showFeedback(text, type) {
+        const el = document.getElementById('feedback-toast');
+        el.textContent = text;
+        el.className = 'feedback-toast show ' + type;
+      }
+
+      function hideFeedback() {
+        const el = document.getElementById('feedback-toast');
+        el.className = 'feedback-toast';
+      }
+
+      // Lectura y escritura segura de localStorage (compatible con cualquier TV LG)
+      function getSavedBestScore() {
+        try {
+          return parseInt(localStorage.getItem('melodia_tv_best') || '0', 10) || 0;
+        } catch (e) {
+          return 0;
+        }
+      }
+
+      function saveBestScore(val) {
+        try {
+          localStorage.setItem('melodia_tv_best', String(val));
+        } catch (e) {
+          // Ignorar si el navegador bloquea almacenamiento local
+        }
+      }
+
+      // Pantalla de Resultados y Guardado de Récord en localStorage
+      function finishGame() {
+        stopTimer();
+        SoundEngine.playFanfare();
+        Confetti.burst(110);
+
+        const statsEl = document.getElementById('gameover-stats');
+        const titleEl = document.getElementById('gameover-title');
+        const subEl = document.getElementById('gameover-subtitle');
+        const iconEl = document.getElementById('gameover-icon');
+
+        // Guardar mejor puntuación global
+        const bestPrev = getSavedBestScore();
+        const maxScoreThisGame = Math.max.apply(null, State.players.map(function (p) { return p.score; }));
+        const isNewRecord = maxScoreThisGame > bestPrev && maxScoreThisGame > 0;
+        if (isNewRecord) {
+          saveBestScore(maxScoreThisGame);
+          updateBestScoreUI();
+        }
+
+        if (State.mode === 2) {
+          const p1 = State.players[0];
+          const p2 = State.players[1];
+          const winner = (p1.lives > p2.lives) ? p1 : p2;
+
+          iconEl.textContent = winner.avatar;
+          titleEl.textContent = '🏆 ¡Gana ' + winner.name + '!';
+          subEl.textContent = isNewRecord
+            ? '🎉 ¡Además habéis batido el RÉCORD de esta tele!'
+            : '¡Menudo duelo musical! ¿Listos para la revancha?';
+
+          statsEl.className = 'results-grid';
+          statsEl.innerHTML = [p1, p2].map(function (p) {
+            const isWin = p.id === winner.id;
+            return `
+              <div class="stat-box ${isWin ? 'winner-box' : ''}">
+                <div class="stat-label">${p.avatar} ${p.name} ${isWin ? '👑' : ''}</div>
+                <div class="stat-value" style="color: var(--accent-gold);">${p.score} pts</div>
+                <div class="stat-label" style="margin-top:6px;">
+                  Aciertos: ${p.correctCount} • Mejor racha: 🔥 ${p.bestStreak}
+                </div>
+              </div>
+            `;
+          }).join('');
+        } else {
+          const p1 = State.players[0];
+          iconEl.textContent = isNewRecord ? '🌟' : '🏆';
+          titleEl.textContent = isNewRecord ? '¡NUEVO RÉCORD MUSICAL!' : '¡Buen trabajo, ' + p1.name + '!';
+          subEl.textContent = (p1.correctCount >= 10)
+            ? '¡Ya lees el pentagrama como un músico de verdad!'
+            : 'Cada partida te hace más rápido leyendo las notas. ¡Inténtalo otra vez!';
+
+          statsEl.className = 'results-grid one-col';
+          statsEl.innerHTML = `
+            <div class="stat-box winner-box">
+              <div class="stat-label">PUNTUACIÓN</div>
+              <div class="stat-value" style="color: var(--accent-gold);">${p1.score}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">NOTAS ACERTADAS</div>
+              <div class="stat-value" style="color: var(--accent-green);">${p1.correctCount}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">MEJOR RACHA</div>
+              <div class="stat-value" style="color: var(--accent-cyan);">🔥 ${p1.bestStreak}</div>
+            </div>
+          `;
+        }
+
+        showScreen('gameover');
+      }
+
+      function updateBestScoreUI() {
+        const best = getSavedBestScore();
+        document.getElementById('home-best-score').textContent = best + ' puntos';
+      }
+
+      /* =======================================================================
+         J. GUÍA INTERACTIVA DE NOTAS Y CLAVES (CORRESPONDENCIA DIBUJADA <-> ESCRITA)
+         ======================================================================= */
+      function getGuideScaleNotes() {
+        const src = (State.guideClef === 'sol') ? TREBLE_NOTES : BASS_NOTES;
+        return src.filter(function (n) { return n.inScale; });
+      }
+
+      function openGuide(initialClef) {
+        if (initialClef) State.guideClef = initialClef;
+        State.guideSelectedIdx = 0;
+        renderGuide(false);
+        showScreen('guide');
+      }
+
+      function renderGuide(playSound, keepScaleFocus) {
+        const notes = getGuideScaleNotes();
+        const selected = notes[State.guideSelectedIdx] || notes[0];
+        const color = NOTE_COLORS[selected.name];
+
+        // Pestañas activas
+        document.getElementById('tab-guide-sol').classList.toggle('active', State.guideClef === 'sol');
+        document.getElementById('tab-guide-fa').classList.toggle('active', State.guideClef === 'fa');
+
+        // Título del pentagrama
+        document.getElementById('guide-staff-title').textContent = (State.guideClef === 'sol')
+          ? '🎼 Escala en Clave de Sol (Do central → Do agudo)'
+          : '🎹 Escala en Clave de Fa (Do grave → Do central)';
+
+        // Dibujar el pentagrama completo con todas las notas de la escala
+        const svgEl = document.getElementById('guide-staff-svg');
+        StaffRenderer.renderGuideStaff(svgEl, State.guideClef, notes, State.guideSelectedIdx);
+
+        // Permitir hacer clic directamente sobre cada nota dibujada en el pentagrama
+        svgEl.querySelectorAll('[data-guide-idx]').forEach(function (g) {
+          g.addEventListener('click', function () {
+            const idx = parseInt(g.getAttribute('data-guide-idx'), 10);
+            selectGuideNote(idx, true, false);
+          });
+        });
+
+        // Botonera inferior de la escala (8 notas)
+        const btnsWrap = document.getElementById('guide-scale-buttons');
+        btnsWrap.innerHTML = '';
+        notes.forEach(function (n, idx) {
+          const c = NOTE_COLORS[n.name];
+          const btn = document.createElement('button');
+          btn.className = 'scale-key-btn' + (idx === State.guideSelectedIdx ? ' active-note' : '');
+          btn.style.background = c.bg;
+          btn.style.color = c.text;
+          btn.innerHTML = `<span>${n.name}</span><small>${c.cipher}${n.octave}</small>`;
+          btn.addEventListener('click', function () {
+            selectGuideNote(idx, true, true);
+          });
+          btnsWrap.appendChild(btn);
+        });
+
+        // Conservar el foco del mando TV en la nota seleccionada de la barra
+        if (keepScaleFocus && btnsWrap.children[State.guideSelectedIdx]) {
+          btnsWrap.children[State.guideSelectedIdx].focus();
+        }
+
+        // Panel derecho: Correspondencia detallada
+        const circle = document.getElementById('detail-circle');
+        circle.textContent = selected.name;
+        circle.style.background = color.bg;
+        circle.style.color = color.text;
+
+        document.getElementById('detail-name').textContent =
+          selected.name + '  (' + color.cipher + ')';
+        document.getElementById('detail-position').textContent =
+          '📍 ' + selected.posText;
+        document.getElementById('detail-trick').textContent = selected.trick;
+
+        if (State.guideClef === 'sol') {
+          document.getElementById('detail-clef-title').textContent = '🎼 ¿Qué hace la Clave de Sol?';
+          document.getElementById('detail-clef-desc').textContent =
+            'Su espiral nace en la 2ª línea (punto azul). ¡Te avisa de que cualquier nota en la 2ª línea es SOL! Se usa para voces, flauta, violín y mano derecha del piano.';
+          document.getElementById('corr-lines').textContent = 'MI • SOL • SI • RE • FA';
+          document.getElementById('corr-spaces').textContent = 'FA • LA • DO • MI';
+        } else {
+          document.getElementById('detail-clef-title').textContent = '🎹 ¿Qué hace la Clave de Fa?';
+          document.getElementById('detail-clef-desc').textContent =
+            'Sus dos puntitos abrazan la 4ª línea (verde). ¡Te avisa de que esa línea siempre es FA! Se usa para sonidos graves como el bajo o la mano izquierda del piano.';
+          document.getElementById('corr-lines').textContent = 'SOL • SI • RE • FA • LA';
+          document.getElementById('corr-spaces').textContent = 'LA • DO • MI • SOL';
+        }
+
+        if (playSound) {
+          SoundEngine.playNote(selected.freq, 0.85);
+        }
+      }
+
+      function selectGuideNote(idx, playSound, keepScaleFocus) {
+        stopGuideScale();
+        State.guideSelectedIdx = idx;
+        renderGuide(playSound, keepScaleFocus);
+      }
+
+      // Reproduce automáticamente toda la escala como un karaoke visual
+      function playFullGuideScale() {
+        stopGuideScale();
+        const notes = getGuideScaleNotes();
+        let i = 0;
+
+        function step() {
+          if (State.currentScreen !== 'guide' || i >= notes.length) {
+            State.scalePlayingTimer = null;
+            return;
+          }
+          State.guideSelectedIdx = i;
+          renderGuide(true);
+          i++;
+          State.scalePlayingTimer = setTimeout(step, 560);
+        }
+        step();
+      }
+
+      function stopGuideScale() {
+        if (State.scalePlayingTimer) {
+          clearTimeout(State.scalePlayingTimer);
+          State.scalePlayingTimer = null;
+        }
+      }
+
+      /* =======================================================================
+         K. CONTROL DE EVENTOS (CLICS + TECLADO + MANDO TV LG webOS)
+         ======================================================================= */
+      function bindEvents() {
+        // Barra superior
+        document.getElementById('btn-home-top').addEventListener('click', function () {
+          SoundEngine.playClick();
+          showScreen('home');
+        });
+        document.getElementById('btn-guide-top').addEventListener('click', function () {
+          SoundEngine.playClick();
+          openGuide(State.clefSetting === 'fa' ? 'fa' : 'sol');
+        });
+        document.getElementById('btn-sound-toggle').addEventListener('click', function () {
+          SoundEngine.enabled = !SoundEngine.enabled;
+          this.textContent = SoundEngine.enabled ? '🔊 Sonido: SÍ' : '🔇 Sonido: NO';
+          if (SoundEngine.enabled) SoundEngine.playNote(523.25, 0.25);
+        });
+
+        // Menú principal
+        document.getElementById('btn-mode-1p').addEventListener('click', function () {
+          SoundEngine.playClick();
+          openSetup(1);
+        });
+        document.getElementById('btn-mode-2p').addEventListener('click', function () {
+          SoundEngine.playClick();
+          openSetup(2);
+        });
+        document.getElementById('btn-mode-guide').addEventListener('click', function () {
+          SoundEngine.playClick();
+          openGuide('sol');
+        });
+
+        // Pantalla de Configuración
+        document.getElementById('btn-setup-back').addEventListener('click', function () {
+          SoundEngine.playClick();
+          showScreen('home');
+        });
+
+        document.querySelectorAll('#difficulty-options .choice-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            State.difficulty = btn.getAttribute('data-difficulty');
+            document.querySelectorAll('#difficulty-options .choice-btn').forEach(function (b) {
+              b.classList.remove('selected');
+            });
+            btn.classList.add('selected');
+            SoundEngine.playClick();
+          });
+        });
+
+        document.querySelectorAll('#clef-options .choice-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            State.clefSetting = btn.getAttribute('data-clef');
+            document.querySelectorAll('#clef-options .choice-btn').forEach(function (b) {
+              b.classList.remove('selected');
+            });
+            btn.classList.add('selected');
+            SoundEngine.playClick();
+          });
+        });
+
+        document.getElementById('btn-start-game').addEventListener('click', function () {
+          SoundEngine.playClick();
+          startGame();
+        });
+
+        // Pantalla de Juego: 7 botones de notas + botón escuchar
+        document.querySelectorAll('#note-buttons-grid .note-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            handleAnswer(btn.getAttribute('data-note'), btn, false);
+          });
+        });
+
+        document.getElementById('btn-replay-note').addEventListener('click', function () {
+          if (State.currentNote) {
+            SoundEngine.playNote(State.currentNote.freq, 0.85);
+          }
+        });
+
+        // Pantalla de Guía
+        document.getElementById('tab-guide-sol').addEventListener('click', function () {
+          stopGuideScale();
+          State.guideClef = 'sol';
+          State.guideSelectedIdx = 0;
+          SoundEngine.playClick();
+          renderGuide(true);
+        });
+
+        document.getElementById('tab-guide-fa').addEventListener('click', function () {
+          stopGuideScale();
+          State.guideClef = 'fa';
+          State.guideSelectedIdx = 0;
+          SoundEngine.playClick();
+          renderGuide(true);
+        });
+
+        document.getElementById('btn-play-scale').addEventListener('click', function () {
+          playFullGuideScale();
+        });
+
+        document.getElementById('btn-guide-hear-selected').addEventListener('click', function () {
+          const notes = getGuideScaleNotes();
+          const n = notes[State.guideSelectedIdx];
+          if (n) SoundEngine.playNote(n.freq, 0.85);
+        });
+
+        document.getElementById('btn-guide-play-now').addEventListener('click', function () {
+          SoundEngine.playClick();
+          State.clefSetting = State.guideClef;
+          // Sincronizar botón visual de clave en setup
+          document.querySelectorAll('#clef-options .choice-btn').forEach(function (b) {
+            b.classList.toggle('selected', b.getAttribute('data-clef') === State.clefSetting);
+          });
+          openSetup(1);
+        });
+
+        document.getElementById('btn-guide-back').addEventListener('click', function () {
+          SoundEngine.playClick();
+          showScreen('home');
+        });
+
+        // Pantalla de Fin de Partida
+        document.getElementById('btn-play-again').addEventListener('click', function () {
+          SoundEngine.playClick();
+          startGame();
+        });
+        document.getElementById('btn-gameover-guide').addEventListener('click', function () {
+          SoundEngine.playClick();
+          openGuide(State.clefSetting === 'fa' ? 'fa' : 'sol');
+        });
+        document.getElementById('btn-gameover-menu').addEventListener('click', function () {
+          SoundEngine.playClick();
+          showScreen('home');
+        });
+
+        // Gestión global de teclado y mando de TV LG (Flechas, OK, Números 1-7, Atrás 461)
+        document.addEventListener('keydown', function (e) {
+          const key = e.key;
+          const code = e.keyCode || e.which;
+
+          // Flechas del mando TV LG -> navegación espacial
+          if (key === 'ArrowRight') {
+            e.preventDefault();
+            moveFocusInDirection('right');
+            return;
+          }
+          if (key === 'ArrowLeft') {
+            e.preventDefault();
+            moveFocusInDirection('left');
+            return;
+          }
+          if (key === 'ArrowDown') {
+            e.preventDefault();
+            moveFocusInDirection('down');
+            return;
+          }
+          if (key === 'ArrowUp') {
+            e.preventDefault();
+            moveFocusInDirection('up');
+            return;
+          }
+
+          // Botón Atrás (Escape, Backspace o código 461 del mando LG webOS)
+          if (key === 'Escape' || key === 'Backspace' || code === 461) {
+            if (State.currentScreen !== 'home') {
+              e.preventDefault();
+              SoundEngine.playClick();
+              showScreen('home');
+            }
+            return;
+          }
+
+          // Atajos rápidos durante el JUEGO con las teclas numéricas del mando TV
+          if (State.currentScreen === 'game') {
+            const noteMap = { '1': 'DO', '2': 'RE', '3': 'MI', '4': 'FA', '5': 'SOL', '6': 'LA', '7': 'SI' };
+            if (noteMap[key]) {
+              e.preventDefault();
+              const noteName = noteMap[key];
+              const btn = document.querySelector('#note-buttons-grid .note-btn[data-note="' + noteName + '"]');
+              if (btn) btn.focus();
+              handleAnswer(noteName, btn, false);
+              return;
+            }
+            // Tecla 0 o Espacio -> repetir sonido de la nota
+            if (key === '0' || key === ' ') {
+              if (document.activeElement && document.activeElement.tagName === 'BUTTON' && key === ' ') {
+                // Dejar que Espacio pulse el botón enfocado si no es 0
+                return;
+              }
+              e.preventDefault();
+              if (State.currentNote) {
+                SoundEngine.playNote(State.currentNote.freq, 0.85);
+              }
+            }
+          }
+
+          // Atajos numéricos 1-8 en la GUÍA para escuchar cada nota de la escala
+          if (State.currentScreen === 'guide' && key >= '1' && key <= '8') {
+            e.preventDefault();
+            selectGuideNote(parseInt(key, 10) - 1, true);
+          }
+        });
+      }
+
+      /* =======================================================================
+         L. CREACIÓN DE NOTAS DECORATIVAS DE FONDO Y ARRANQUE INICIAL
+         ======================================================================= */
+      function initBackgroundDecor() {
+        const container = document.getElementById('bg-decor');
+        const symbols = ['♪', '♫', '♩', '♬', '★'];
+        for (let i = 0; i < 14; i++) {
+          const span = document.createElement('span');
+          span.className = 'floating-symbol';
+          span.textContent = symbols[i % symbols.length];
+          span.style.left = (Math.random() * 96) + '%';
+          span.style.animationDelay = (-Math.random() * 16) + 's';
+          span.style.animationDuration = (12 + Math.random() * 10) + 's';
+          span.style.fontSize = (2 + Math.random() * 2.5) + 'rem';
+          container.appendChild(span);
+        }
+      }
+
+      // Inicialización al cargar la página
+      function bootstrap() {
+        initBackgroundDecor();
+        Confetti.init();
+        renderMascot('idle');
+        updateBestScoreUI();
+        bindEvents();
+        showScreen('home');
+      }
+
+      bootstrap();
+    })();
+  </script>
+</body>
+</html>
